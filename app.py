@@ -1,5 +1,6 @@
 import base64
 from collections import Counter
+import csv
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import io
 import os
@@ -402,6 +403,7 @@ def generate_nickname(comments):
         "連射",
         "連打",
         "AC",
+        "しゅがしゅが",
     ]
 
     stop_words = {
@@ -503,7 +505,7 @@ def generate_nickname(comments):
     emoji_code_pattern = re.compile(r":_[^:\s]+:")
     extra_stop_words = {
         "コレ", "ソレ", "アレ", "ココ", "ソコ", "アソコ",
-        "コイツ", "ソイツ", "ドコ", "ナニ", "あと",
+        "コイツ", "ソイツ", "ドコ", "ナニ", "あと", "しん",
     }
     effective_stop_words = stop_words | extra_stop_words
     solo_subcategories = {
@@ -511,6 +513,12 @@ def generate_nickname(comments):
     }
     part_subcategories = solo_subcategories | {"接尾", "副詞可能"}
     keywords_sorted = sorted(custom_keywords, key=len, reverse=True)
+
+    # 分割・表記ゆれで生じた断片を正しい形に寄せる
+    word_normalize = {
+        "あーかいぶ": "アーカイブ",
+        "ゅがしゅが": "しゅがしゅが",
+    }
 
     def _is_valid_word(w):
         return (
@@ -557,18 +565,17 @@ def generate_nickname(comments):
             if len(noun_run) == 1:
                 w, sub = noun_run[0]
                 if sub in solo_subcategories or sub == "*":
-                    if w in ["アーカイブ", "あーかいぶ"]:
-                        w = "アーカイブ"
+                    w = word_normalize.get(w, w)
                     if _is_valid_word(w):
                         words.append(w)
             else:
                 merged = "".join(w for w, _ in noun_run)
-                if merged in ["アーカイブ", "あーかいぶ"]:
-                    merged = "アーカイブ"
+                merged = word_normalize.get(merged, merged)
                 if _is_valid_word(merged):
                     words.append(merged)
                 else:
                     for w, sub in noun_run:
+                        w = word_normalize.get(w, w)
                         if sub in solo_subcategories and _is_valid_word(w):
                             words.append(w)
             noun_run.clear()
@@ -587,8 +594,7 @@ def generate_nickname(comments):
             elif pos_main in ["カスタム名詞", "未知語"]:
                 _flush_noun_run()
                 word = token.surface.strip()
-                if word in ["アーカイブ", "あーかいぶ"]:
-                    word = "アーカイブ"
+                word = word_normalize.get(word, word)
 
                 if _is_valid_word(word):
                     words.append(word)
@@ -597,9 +603,10 @@ def generate_nickname(comments):
         _flush_noun_run()
     word_counts = Counter(words)
     top_words = word_counts.most_common(5)
+    all_words = word_counts.most_common()
 
     if not top_words:
-        return "【静寂を愛する白銀の図書委員】", top_words
+        return "【静寂を愛する白銀の図書委員】", top_words, all_words
 
     total_count_sum = sum([count for word, count in top_words])
     primary_word_code = sum([ord(c) for c in top_words[0][0]])
@@ -627,7 +634,7 @@ def generate_nickname(comments):
             f"【{t1}の書巻を広げ{t2}をしたため{t3}を語り継ぐマスター】",
         ]
         selected_idx = hash_value % len(special_templates)
-        return special_templates[selected_idx], top_words
+        return special_templates[selected_idx], top_words, all_words
 
     top1, count1 = top_words[0]
     top2 = (
@@ -692,7 +699,7 @@ def generate_nickname(comments):
     selected_idx = hash_value % len(templates)
     selected_title = templates[selected_idx]
 
-    return selected_title, top_words
+    return selected_title, top_words, all_words
 
 
 # -------------------------------------------------------------
@@ -986,9 +993,12 @@ if generate_btn:
             st.session_state["target_author"] = target_author
             try:
                 with st.spinner("言葉を解析中...（混雑時は少し待ちます）"):
-                    title, top_words = analyze_comments_cached(tuple(comments))
+                    title, top_words, all_words = analyze_comments_cached(
+                        tuple(comments)
+                    )
                 st.session_state["title"] = title
                 st.session_state["top_words"] = top_words
+                st.session_state["all_words"] = all_words
             except TimeoutError:
                 st.error(
                     "現在アクセスが集中しています。少し時間をおいて再度お試しください。"
@@ -1028,6 +1038,30 @@ if "title" in st.session_state:
         st.write(f"**{rank_label}**: `{word}` （{count} 回出現）")
 
     st.markdown("---")
+
+    # ★ 集計した言葉の全リスト（ランキング外も含む・確認用）
+    all_words = st.session_state.get("all_words", [])
+    if all_words:
+        with st.expander(f"🔍 集計した言葉リスト（全{len(all_words)}語）"):
+            st.caption(
+                "ランキング外も含めて、集計に使った言葉すべてです。「これ違う」という言葉のチェック用にどうぞ。"
+            )
+            st.dataframe(
+                [{"言葉": w, "回数": c} for w, c in all_words],
+                hide_index=True,
+                use_container_width=True,
+            )
+            csv_buf = io.StringIO()
+            writer = csv.writer(csv_buf)
+            writer.writerow(["言葉", "回数"])
+            writer.writerows(all_words)
+            st.download_button(
+                label="💾 言葉リストをCSVで保存する",
+                data=csv_buf.getvalue().encode("utf-8-sig"),
+                file_name=f"utsulog_words_{target_author}.csv",
+                mime="text/csv",
+                use_container_width=True,
+            )
 
     st.subheader("🎴 獲得称号名刺")
 
