@@ -106,6 +106,47 @@ def set_bg_image():
         border: 2px solid #334155 !important;
         box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3) !important;
         margin-bottom: 1.5rem !important;
+        position: relative !important;
+    }}
+
+    /* 「新」ギザギザ吹き出しバッジ（斜めに貼ったステッカー風） */
+    .new-badge {{
+        position: absolute;
+        top: -24px;
+        right: -12px;
+        width: 88px;
+        height: 88px;
+        transform: rotate(14deg);
+        filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.35));
+        z-index: 5;
+        pointer-events: none;
+    }}
+    .new-badge svg {{
+        width: 100%;
+        height: 100%;
+        display: block;
+    }}
+    .new-badge span {{
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 2.1rem;
+        font-weight: 900;
+        color: #e60012;
+        line-height: 1;
+    }}
+    @media (max-width: 600px) {{
+        .new-badge {{
+            width: 68px;
+            height: 68px;
+            top: -18px;
+            right: -6px;
+        }}
+        .new-badge span {{
+            font-size: 1.6rem;
+        }}
     }}
 
     .header-box h1 {{
@@ -150,6 +191,17 @@ def set_bg_image():
         margin-bottom: 1rem !important;
         box-shadow: 0 4px 15px rgba(0,0,0,0.1) !important;
         box-sizing: border-box !important;
+        width: 100% !important;
+    }}
+
+    /* 枠の幅を全体で揃える（要素コンテナも全幅に） */
+    div[data-testid="stElementContainer"] {{
+        width: 100% !important;
+    }}
+
+    /* 獲得ボタンを枠いっぱいに広げる */
+    div[data-testid="stButton"] button {{
+        width: 100% !important;
     }}
 
     /* フォーム枠内文字色（黒・ネイビー固定） */
@@ -199,6 +251,10 @@ set_bg_image()
 st.markdown(
     """
     <div class="header-box">
+        <div class="new-badge">
+            <svg viewBox="0 0 100 100"><polygon points="50.0,0.0 57.6,11.7 69.1,3.8 71.7,17.6 85.4,14.6 82.4,28.3 96.2,30.9 88.3,42.4 100.0,50.0 88.3,57.6 96.2,69.1 82.4,71.7 85.4,85.4 71.7,82.4 69.1,96.2 57.6,88.3 50.0,100.0 42.4,88.3 30.9,96.2 28.3,82.4 14.6,85.4 17.6,71.7 3.8,69.1 11.7,57.6 0.0,50.0 11.7,42.4 3.8,30.9 17.6,28.3 14.6,14.6 28.3,17.6 30.9,3.8 42.4,11.7" fill="#ffd21f" stroke="#e60012" stroke-width="2.5"/></svg>
+            <span>新</span>
+        </div>
         <h1>❄️ <ruby>うつろ書架<rt>うつログ</rt></ruby>の称号診断 🖋️</h1>
         <p>@から始まる投稿者名を入力してボタンを押すと、うつログを介して過去に”Utsuro CH. 氷室うつろ”で発言したコメントの傾向を解析して「称号」を自動生成します。<br>果たしてどんな称号が誕生してしまうのか・・・？？？</p>
         <div class="notice-text">
