@@ -3,6 +3,7 @@ from collections import Counter
 import csv
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import io
+import json
 import os
 import re
 import threading
@@ -12,6 +13,11 @@ from janome.tokenizer import Tokenizer
 from PIL import Image, ImageDraw, ImageFont
 import requests
 import streamlit as st
+
+try:
+    import streamlit.components.v1 as components
+except Exception:  # 将来のStreamlitで廃止されてもアプリ全体が落ちないように
+    components = None
 
 # -------------------------------------------------------------
 # 同時アクセス対策：形態素解析（CPU負荷が高い処理）の同時実行数を制限
@@ -404,6 +410,35 @@ def generate_nickname(comments):
         "連打",
         "AC",
         "しゅがしゅが",
+        "BLEACH",
+        "ブリーチ",
+        "ワイリー",
+        "3Dお披露目",
+        "ロザリー",
+        "ドラゴンキラー",
+        "コントローラー",
+        "千手皎天汰炮",
+        "フバーハ",
+        "モンスター",
+        "ぱふぱふ",
+        "メラゾーマ",
+        "ウェスカー",
+        "ケモナー",
+        "イマジナリー",
+        "イントネーション",
+        "エスターク",
+        "グリムジョー",
+        "天鎖斬月",
+        "悪代官",
+        "バリー",
+        "ポップコーン",
+        "ドン観音寺",
+        "ゲームセンター",
+        "niceboat",
+        "うつ郎くん",
+        "しゅがキャン",
+        "きたわね",
+        "しゅが",
     ]
 
     stop_words = {
@@ -504,8 +539,37 @@ def generate_nickname(comments):
     # ・カタカナ指示語（コレ/ココ等）をストップワードに追加
     emoji_code_pattern = re.compile(r":_[^:\s]+:")
     extra_stop_words = {
-        "コレ", "ソレ", "アレ", "ココ", "ソコ", "アソコ",
-        "コイツ", "ソイツ", "ドコ", "ナニ", "あと", "しん",
+        "BLE", "Dお披露目", "boat", "km", "nice", "on",
+        "|:", "ぁって", "あと", "あま", "ぃぃ", "いくみ",
+        "いや", "ぅん", "うめぇなぁ", "ぇえ", "ぇた", "ぉぉ",
+        "ぉぉお", "ぉし", "ぉん", "かん", "きた", "ぐう",
+        "ぐっは", "こいつ", "ごっちゃ", "さそう", "しずく", "しょうが",
+        "しん", "ただ", "たより", "だめ", "つば", "とこ",
+        "ばん", "ぱふぱふで記憶", "ぱん", "ほんと", "まさい", "まじ",
+        "まち", "まり", "むげんのチケット", "もろ", "ゅう", "ゅが",
+        "ゅがが", "ゅがキャン", "ゅで", "ゅです", "ゅは", "ゅも",
+        "ゅス", "ゆうべ", "ょええ", "ょん", "アソコ", "アラ",
+        "アリ", "アレ", "イマジナリ", "イメ", "インクリ", "イントネ",
+        "ウェスカ", "エスタ", "エタ", "エモ", "エレベ", "カッコ",
+        "カッタ", "カレ", "カロリ", "カンマ", "ガハハ", "クレ",
+        "グリムジョ", "ケモナ", "コイツ", "ココ", "コテ", "コナンベリ",
+        "コレ", "コレコレ", "コントロ", "コンプリ", "ゴッドサイド周辺", "ゴブ",
+        "サモ", "シュ", "ショ", "ション", "シリ", "シルバ",
+        "ジュ", "ジョ", "スタ", "ステ", "スト", "スマ",
+        "ソイツ", "ソコ", "ソレ", "タイガ", "チュ", "ティ",
+        "ティング", "テレ", "ディング", "デカ", "トピア", "トリアル",
+        "ドゲ", "ドコ", "ドゴ", "ドラクエシリ", "ドラゴンキラ", "ドン",
+        "ナイスナイス", "ナツ", "ナニ", "ニア", "ニャ", "ネットクロウ",
+        "ハンタ", "ハンマ", "バッテリ", "バラ", "バリ", "パワ",
+        "ビス", "ファイナルラスト", "フバ", "フルネ", "フン", "ブリ",
+        "ブル", "ブレ", "プラス", "ポッド", "ポップコ", "マスタ",
+        "マン", "ミスタ", "ミラ", "ムキュ", "ムセンタ", "メラゾ",
+        "メン", "モンキ", "モンスタ", "ヤダ", "ヤバ", "ライタ",
+        "リアルモ", "ルド", "ル中", "レイ", "ロザリ", "ロッカ",
+        "ロン", "ワイ", "ワイリ", "ンゲ", "ン数", "代官",
+        "光弾•", "天鎖", "年前", "年後", "手皎天汰炮", "最新ゲ",
+        "条•天経•疾宝•大輪•灰色", "皎皎", "砲塔", "確か", "観音寺", "言い方w",
+        "身•", "郎くん",
     }
     effective_stop_words = stop_words | extra_stop_words
     solo_subcategories = {
@@ -922,7 +986,7 @@ def create_card_image(author_name, title, top_words, theme="おまさい"):
 # ※ generate_nicknameの戻り値の形を変えたら、この関数名の末尾の番号も上げること。
 #   （旧バージョンのキャッシュが残っていると、古い形の結果が返ってエラーになるため）
 @st.cache_data(ttl=3600, show_spinner=False)
-def analyze_comments_cached_v2(comments_tuple):
+def analyze_comments_cached_v3(comments_tuple):
     acquired = analyze_semaphore.acquire(timeout=120)
     if not acquired:
         raise TimeoutError("analyze busy")
@@ -995,7 +1059,7 @@ if generate_btn:
             st.session_state["target_author"] = target_author
             try:
                 with st.spinner("言葉を解析中...（混雑時は少し待ちます）"):
-                    title, top_words, all_words = analyze_comments_cached_v2(
+                    title, top_words, all_words = analyze_comments_cached_v3(
                         tuple(comments)
                     )
                 st.session_state["title"] = title
@@ -1091,6 +1155,52 @@ if "title" in st.session_state:
 
     st.write("")
 
+    # ★ 共有用テキスト（OGP付きのGitHub Pages URL。?v=2 はXのキャッシュ更新用）
+    share_app_url = "https://kotatutomikan001-cpu.github.io/utsulog-title-generator/?v=2"
+
+    base_share_text = (
+        f"{target_author} の獲得称号は…\n\n"
+        f"✨ {title} ✨\n\n"
+        f"👇 うつろ書架（うつログ）の称号診断はこちら！\n"
+        f"{share_app_url}\n\n"
+        f"#うつろ書架の称号診断 #うつログ #氷室うつろ"
+    )
+
+    # ★ Web Share API：スマホならカード画像と文章を持ったまま共有シート（X等）を開ける
+    share_html = """
+<button id="utsulogShareBtn" style="width:100%;padding:0.65rem 1rem;border:none;border-radius:8px;background:linear-gradient(90deg,#ff5f8f,#ff8a5f);color:#fff;font-size:1rem;font-weight:700;cursor:pointer;">📤 画像つきでそのまま共有する（Xなど）</button>
+<p id="utsulogShareMsg" style="margin:0.4rem 0 0;font-size:0.85rem;color:#666;"></p>
+<script>
+const btn = document.getElementById('utsulogShareBtn');
+const msg = document.getElementById('utsulogShareMsg');
+btn.addEventListener('click', async () => {
+  try {
+    const res = await fetch('data:image/png;base64,__B64__');
+    const blob = await res.blob();
+    const file = new File([blob], 'utsulog_card.png', {type: 'image/png'});
+    const data = {files: [file], text: __TEXT__};
+    if (navigator.canShare && navigator.canShare(data)) {
+      await navigator.share(data);
+    } else {
+      msg.textContent = 'このブラウザでは画像つき共有が使えませんでした。下の「保存する」ボタンで画像を保存してからポストしてください。';
+    }
+  } catch (e) {
+    if (e && e.name !== 'AbortError') {
+      msg.textContent = '共有を開けませんでした。下の「保存する」ボタンで画像を保存してからポストしてください。';
+    }
+  }
+});
+</script>
+"""
+    share_html = share_html.replace(
+        "__B64__", base64.b64encode(img_bytes).decode()
+    ).replace("__TEXT__", json.dumps(base_share_text))
+    if components is not None:
+        components.html(share_html, height=95)
+        st.caption(
+            "📱 スマホ（iPhone / Android）では、上のボタンから画像と文章を持ったままXアプリを開けます。PCのブラウザでは使えない場合があります。"
+        )
+
     btn_col1, btn_col2 = st.columns([1, 1])
 
     with btn_col1:
@@ -1103,9 +1213,6 @@ if "title" in st.session_state:
         )
 
     with btn_col2:
-        # ★ 静的な OGP を保持した GitHub Pages の URL（末尾に ?v=2 を付与してXのキャッシュを強制更新）
-        share_app_url = "https://kotatutomikan001-cpu.github.io/utsulog-title-generator/?v=2"
-
         raw_tweet_text = (
             f"{target_author} の獲得称号は…\n\n"
             f"✨ {title} ✨\n\n"
