@@ -1044,10 +1044,15 @@ def create_card_image(
             outline=(217, 164, 32, 255),
             width=2,
         )
+        def _vcenter_y(text, font):
+            bbox = draw.textbbox((0, 0), text, font=font)
+            return band_y0 + (band_y1 - band_y0 - (bbox[3] - bbox[1])) / 2 - bbox[1]
+
+        heading_text = "★ 殿堂入り"
         draw_text_with_outline(
             draw,
-            (74, band_y0 + 13),
-            "★ 殿堂入り",
+            (74, _vcenter_y(heading_text, font_rank_head)),
+            heading_text,
             font_rank_head,
             (161, 98, 7),
             outline_color=outline_c,
@@ -1058,7 +1063,7 @@ def create_card_image(
         )
         draw_text_with_outline(
             draw,
-            (255, band_y0 + 15),
+            (255, _vcenter_y(items_text, font_rank_item)),
             items_text,
             font_rank_item,
             text_dark,
