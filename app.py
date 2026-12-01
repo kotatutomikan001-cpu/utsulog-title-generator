@@ -1201,30 +1201,10 @@ btn.addEventListener('click', async () => {
             "📱 スマホ（iPhone / Android）では、上のボタンから画像と文章を持ったままXアプリを開けます。PCのブラウザでは使えない場合があります。"
         )
 
-    btn_col1, btn_col2 = st.columns([1, 1])
-
-    with btn_col1:
-        st.download_button(
-            label="💾 選択した名刺画像を保存する",
-            data=img_bytes,
-            file_name=f"utsulog_card_{target_author}_{selected_theme}.png",
-            mime="image/png",
-            use_container_width=True,
-        )
-
-    with btn_col2:
-        raw_tweet_text = (
-            f"{target_author} の獲得称号は…\n\n"
-            f"✨ {title} ✨\n\n"
-            f"👇 うつろ書架（うつログ）の称号診断はこちら！\n"
-            f"{share_app_url}\n\n"
-            f"※保存した名刺画像を添えてポストしてね！\n"
-            f"#うつろ書架の称号診断 #うつログ #氷室うつろ"
-        )
-        encoded_text = urllib.parse.quote(raw_tweet_text)
-        tweet_url = f"https://x.com/intent/post?text={encoded_text}"
-
-        st.markdown(
-            f'<a href="{tweet_url}" target="_blank" class="x-share-btn" style="width: 100%; display: block; text-align: center;">𝕏 に称号をポストする</a>',
-            unsafe_allow_html=True,
-        )
+    st.download_button(
+        label="💾 選択した名刺画像を保存する",
+        data=img_bytes,
+        file_name=f"utsulog_card_{target_author}_{selected_theme}.png",
+        mime="image/png",
+        use_container_width=True,
+    )
