@@ -1034,38 +1034,37 @@ def create_card_image(
         )
         y_pos += 42
 
-    # 5.5 殿堂入り（右側に金色の枠で表示）
+    # 5.5 殿堂入り（下部の帯に表示。うつろテーマでも顔に被らない位置）
     if hall_of_fame:
-        box_x0, box_y0, box_x1 = 600, 258, width - 50
-        box_y1 = box_y0 + 58 + 40 * len(hall_of_fame) + 12
+        band_y0, band_y1 = 428, 480
         draw.rounded_rectangle(
-            [box_x0, box_y0, box_x1, box_y1],
-            radius=14,
+            [50, band_y0, width - 50, band_y1],
+            radius=12,
             fill=(255, 248, 214, 235),
             outline=(217, 164, 32, 255),
             width=2,
         )
         draw_text_with_outline(
             draw,
-            (box_x0 + 24, box_y0 + 13),
+            (74, band_y0 + 13),
             "★ 殿堂入り",
             font_rank_head,
             (161, 98, 7),
             outline_color=outline_c,
             outline_range=outline_r,
         )
-        iy = box_y0 + 58
-        for word, count in hall_of_fame:
-            draw_text_with_outline(
-                draw,
-                (box_x0 + 24, iy),
-                f"{word}（{count}回）",
-                font_rank_item,
-                text_dark,
-                outline_color=outline_c,
-                outline_range=outline_r,
-            )
-            iy += 40
+        items_text = "　　".join(
+            f"{w}（{c}回）" for w, c in hall_of_fame
+        )
+        draw_text_with_outline(
+            draw,
+            (255, band_y0 + 15),
+            items_text,
+            font_rank_item,
+            text_dark,
+            outline_color=outline_c,
+            outline_range=outline_r,
+        )
 
     # 6. フッター
     draw_text_with_outline(
