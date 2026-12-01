@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import io
 import json
 import os
+import random
 import re
 import threading
 import time
@@ -745,12 +746,18 @@ def generate_nickname(comments):
     ]
     top_words = [(w, c) for w, c in all_words if w not in greeting_words][:5]
 
-    if not top_words:
-        return "【静かに見守る図書室の常連さん】", top_words, all_words, hall_of_fame
+    return top_words, all_words, hall_of_fame
 
-    total_count_sum = sum([count for word, count in top_words])
-    primary_word_code = sum([ord(c) for c in top_words[0][0]])
-    hash_value = total_count_sum + primary_word_code
+
+# -------------------------------------------------------------
+# ★ 称号の選出（キャッシュ対象外）
+#    集計済みの上位ワードから、段階ごとの10パターンの中から
+#    ランダムに1つ選ぶ。押すたびに結果が変わるように、
+#    キャッシュされる集計とは分けてここで選ぶ。
+# -------------------------------------------------------------
+def pick_title(top_words):
+    if not top_words:
+        return "【静かに見守る図書室の常連さん】"
 
     max_count = top_words[0][1]
     top_tier_words = [word for word, count in top_words if count == max_count]
@@ -773,8 +780,7 @@ def generate_nickname(comments):
             f"【{t1}も{t2}も{t3}も推していくスタイル】",
             f"【{t1}・{t2}・{t3}愛好家の鑑】",
         ]
-        selected_idx = hash_value % len(special_templates)
-        return special_templates[selected_idx], top_words, all_words, hall_of_fame
+        return random.choice(special_templates)
 
     top1, count1 = top_words[0]
     top2 = (
@@ -836,10 +842,7 @@ def generate_nickname(comments):
             f"【{top1}・{top2}デビューしたてのフレッシュファン】",
         ]
 
-    selected_idx = hash_value % len(templates)
-    selected_title = templates[selected_idx]
-
-    return selected_title, top_words, all_words, hall_of_fame
+    return random.choice(templates)
 
 
 # -------------------------------------------------------------
@@ -1101,7 +1104,7 @@ def create_card_image(
 # ※ generate_nicknameの戻り値の形を変えたら、この関数名の末尾の番号も上げること。
 #   （旧バージョンのキャッシュが残っていると、古い形の結果が返ってエラーになるため）
 @st.cache_data(ttl=3600, show_spinner=False)
-def analyze_comments_cached_v6(comments_tuple):
+def analyze_comments_cached_v7(comments_tuple):
     acquired = analyze_semaphore.acquire(timeout=120)
     if not acquired:
         raise TimeoutError("analyze busy")
@@ -1174,9 +1177,10 @@ if generate_btn:
             st.session_state["target_author"] = target_author
             try:
                 with st.spinner("言葉を解析中...（混雑時は少し待ちます）"):
-                    title, top_words, all_words, hall_of_fame = (
-                        analyze_comments_cached_v6(tuple(comments))
+                    top_words, all_words, hall_of_fame = (
+                        analyze_comments_cached_v7(tuple(comments))
                     )
+                    title = pick_title(top_words)
                 st.session_state["title"] = title
                 st.session_state["top_words"] = top_words
                 st.session_state["all_words"] = all_words
