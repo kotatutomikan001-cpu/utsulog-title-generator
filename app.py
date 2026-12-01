@@ -1075,7 +1075,7 @@ def create_card_image(
     draw_text_with_outline(
         draw,
         (50, 490),
-        "#うつろ書架の称号診断  |  氷室うつろ非公式ファンツール",
+        "#新うつろ書架の称号診断  |  氷室うつろ非公式ファンツール",
         font_footer,
         text_sub,
         outline_color=outline_c,
@@ -1289,7 +1289,7 @@ if "title" in st.session_state:
         f"✨ {title} ✨\n\n"
         f"👇 うつろ書架（うつログ）の称号診断はこちら！\n"
         f"{share_app_url}\n\n"
-        f"#うつろ書架の称号診断 #うつログ #氷室うつろ"
+        f"#新うつろ書架の称号診断 #氷室うつろ"
     )
 
     # ★ Web Share API：スマホならカード画像と文章を持ったまま共有シート（X等）を開ける
