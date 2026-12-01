@@ -959,7 +959,7 @@ def create_card_image(
     # 1. ヘッダー
     draw_text_with_outline(
         draw,
-        (85, 28),
+        (107, 28),
         "うつログ",
         font_ruby,
         text_sub,
@@ -970,7 +970,7 @@ def create_card_image(
     draw_text_with_outline(
         draw,
         (50, 45),
-        "うつろ書架の称号診断",
+        "新うつろ書架の称号診断",
         font_header,
         text_sub,
         outline_color=outline_c,
