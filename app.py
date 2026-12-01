@@ -731,13 +731,17 @@ def generate_nickname(comments):
     all_words = word_counts.most_common()
 
     # あいさつ言葉は誰でも回数が圧倒的に多いので、上位に入った場合は
-    # 「殿堂入り」として称号・ランキングの対象から分離する
+    # 「殿堂入り」として称号・ランキングの対象から分離する。
+    # 殿堂入りには最低回数も必要（これ未満だと殿堂入りにはならない）
     greeting_words = {"きたわね", "しゅがしゅが"}
+    greeting_hof_min_count = 10
     top5_word_set = {w for w, _ in all_words[:5]}
     hall_of_fame = [
         (w, c)
         for w, c in all_words
-        if w in greeting_words and w in top5_word_set
+        if w in greeting_words
+        and w in top5_word_set
+        and c >= greeting_hof_min_count
     ]
     top_words = [(w, c) for w, c in all_words if w not in greeting_words][:5]
 
@@ -1097,7 +1101,7 @@ def create_card_image(
 # ※ generate_nicknameの戻り値の形を変えたら、この関数名の末尾の番号も上げること。
 #   （旧バージョンのキャッシュが残っていると、古い形の結果が返ってエラーになるため）
 @st.cache_data(ttl=3600, show_spinner=False)
-def analyze_comments_cached_v5(comments_tuple):
+def analyze_comments_cached_v6(comments_tuple):
     acquired = analyze_semaphore.acquire(timeout=120)
     if not acquired:
         raise TimeoutError("analyze busy")
@@ -1171,7 +1175,7 @@ if generate_btn:
             try:
                 with st.spinner("言葉を解析中...（混雑時は少し待ちます）"):
                     title, top_words, all_words, hall_of_fame = (
-                        analyze_comments_cached_v5(tuple(comments))
+                        analyze_comments_cached_v6(tuple(comments))
                     )
                 st.session_state["title"] = title
                 st.session_state["top_words"] = top_words
@@ -1209,7 +1213,7 @@ if "title" in st.session_state:
         for word, count in hall_of_fame:
             st.write(f"**🏆 殿堂入り**: `{word}` （{count} 回出現）")
         st.caption(
-            "「きたわね」「しゅがしゅが」はあいさつの言葉で、皆さん回数が圧倒的に多いため、殿堂入りとして称号の対象からは外しています。"
+            "「きたわね」「しゅがしゅが」はあいさつの言葉で、皆さん回数が圧倒的に多いため、殿堂入りとして称号の対象からは外しています。（10回以上で殿堂入り）"
         )
         st.markdown("---")
 
