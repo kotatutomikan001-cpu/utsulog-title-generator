@@ -1,21 +1,22 @@
 import base64
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import io
 import os
 import re
-import shutil
 import threading
 import time
 import urllib.parse
 from janome.tokenizer import Tokenizer
 from PIL import Image, ImageDraw, ImageFont
-from playwright.sync_api import sync_playwright
+import requests
 import streamlit as st
 
 # -------------------------------------------------------------
-# 同時アクセス対策：Playwright（ブラウザ）の同時起動数を「1台」に制限
+# 同時アクセス対策：形態素解析（CPU負荷が高い処理）の同時実行数を制限
+# コメント取得はAPIへの軽いHTTPリクエストなので制限は不要
 # -------------------------------------------------------------
-browser_semaphore = threading.Semaphore(1)
+analyze_semaphore = threading.Semaphore(2)
 
 # -------------------------------------------------------------
 # 1. 画面デザイン・タイトルの設定
@@ -194,7 +195,7 @@ st.markdown(
         <h1>❄️ <ruby>うつろ書架<rt>うつログ</rt></ruby>の称号診断 🖋️</h1>
         <p>@から始まる投稿者名を入力してボタンを押すと、うつログを介して過去に”Utsuro CH. 氷室うつろ”で発言したコメントの傾向を解析して「称号」を自動生成します。<br>果たしてどんな称号が誕生してしまうのか・・・？？？</p>
         <div class="notice-text">
-            ※検索機能をお借りしているうつログのサーバー負荷軽減および処理時間短縮のため、解析件数を選択できるようにしています。（仕様上、過去コメントは最大3000件まで遡ることができます）<br>
+            ※検索機能をお借りしているうつログのサーバー負荷軽減および処理時間短縮のため、解析件数を選択できるようにしています。（仕様上、過去コメントは最大10000件まで遡ることができます）<br>
             ※過去コメントのデータ取得処理はクラウドサーバー上で行われるため、スマホの通信量（ギガ）消費はごくわずか（1回あたり数MB程度）です。安心してご利用ください。
         </div>
     </div>
@@ -202,115 +203,153 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+# -------------------------------------------------------------
+# 2. コメント取得（うつログAPI直接取得版）
+#    ブラウザを起動せずAPIを直接叩くので高速＆同時アクセスに強い。
+#    取得結果はプロセス内でキャッシュし、モード間でも使い回す
+#    （例：10000件モードで取得済みなら500件モードは即返せる）。
+# -------------------------------------------------------------
+UTSULOG_API_URL = "https://api.utsulog.in/search"
+API_PAGE_SIZE = 100
+API_MAX_WINDOW = 10000  # API側の上限（これ以上古いコメントは返ってこない）
+CACHE_TTL_SEC = 3600
+CACHE_MAX_AUTHORS = 50
 
-# -------------------------------------------------------------
-# 2. コメント取得関数（プログレス表示復元＆同時起動制限版）
-# -------------------------------------------------------------
-@st.cache_data(ttl=600, show_spinner=False)
-def fetch_comments_web(author_name, max_scrolls=5, scroll_delay=0.5):
-    url = "https://utsulog.in"
+
+class UtsulogFetchError(Exception):
+    """うつログAPIへの接続に失敗したときに投げる例外"""
+
+
+@st.cache_resource
+def _comment_store():
+    # author -> {"ts": float, "comments": [str], "complete": bool}
+    return {"lock": threading.Lock(), "data": {}}
+
+
+@st.cache_resource
+def _get_tokenizer():
+    # Janomeの辞書読み込みはプロセス内で1回だけ
+    return Tokenizer()
+
+
+@st.cache_resource
+def _get_http_session():
+    session = requests.Session()
+    session.headers.update({"User-Agent": "utsulog-title-generator/2.0"})
+    return session
+
+
+def _fetch_page(session, author_name, offset):
+    """1ページ分（100件）を取得。失敗時は少し待って最大3回まで再試行"""
+    last_error = None
+    for attempt in range(3):
+        try:
+            resp = session.get(
+                UTSULOG_API_URL,
+                params={
+                    "q": "",
+                    "from_": offset,
+                    "exact": "false",
+                    "author_name": author_name,
+                },
+                timeout=20,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            return data.get("total") or 0, data.get("results") or []
+        except Exception as e:  # 通信エラー・HTTPエラー・JSON異常をまとめて再試行
+            last_error = e
+            time.sleep(0.8 * (attempt + 1))
+    raise UtsulogFetchError(str(last_error))
+
+
+def fetch_comments_api(author_name, max_comments, progress_bar=None, status_text=None):
+    """author_name の直近コメントを最大 max_comments 件まで取得して本文リストを返す。
+
+    キャッシュに十分な件数があればAPIを叩かず即返す。
+    接続に失敗した場合は UtsulogFetchError を投げる（コメント0件とは区別する）。
+    """
+    store = _comment_store()
+    now = time.time()
+
+    with store["lock"]:
+        entry = store["data"].get(author_name)
+        if entry and now - entry["ts"] < CACHE_TTL_SEC:
+            cached = entry["comments"]
+            if len(cached) >= max_comments or entry["complete"]:
+                return list(cached[:max_comments])
+        elif entry:
+            del store["data"][author_name]
+
+    session = _get_http_session()
+    total, first_results = _fetch_page(session, author_name, 0)
+    if total == 0 or not first_results:
+        with store["lock"]:
+            store["data"][author_name] = {
+                "ts": now,
+                "comments": [],
+                "complete": True,
+            }
+        return []
+
+    target = min(max_comments, total, API_MAX_WINDOW)
+    pages = {0: first_results}
+    offsets = list(range(API_PAGE_SIZE, target, API_PAGE_SIZE))
+
+    def _update_progress(done_pages):
+        if progress_bar is not None and offsets:
+            progress_bar.progress(min(100, int(done_pages / (len(offsets) + 1) * 100)))
+        if status_text is not None:
+            got = sum(len(v) for v in pages.values())
+            status_text.text(f"データ収集中... ({got}件取得済み)")
+
+    if offsets:
+        _update_progress(0)
+        done = 0
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            futures = {
+                executor.submit(_fetch_page, session, author_name, off): off
+                for off in offsets
+            }
+            for future in as_completed(futures):
+                off = futures[future]
+                # UtsulogFetchError はそのまま上に投げる
+                _, results = future.result()
+                pages[off] = results
+                done += 1
+                _update_progress(done)
+
+    seen_ids = set()
     comments = []
-
-    # 同時アクセス制御：最大10秒間、前の人のブラウザ処理が終わるのを待つ
-    acquired = browser_semaphore.acquire(timeout=10)
-    if not acquired:
-        print("アクセス殺到のためブラウザ起動をスキップしました")
-        return []
-
-    try:
-        with sync_playwright() as p:
-            chromium_path = (
-                shutil.which("chromium")
-                or shutil.which("chromium-browser")
-                or "/usr/bin/chromium"
-            )
-
-            if os.path.exists(chromium_path):
-                browser = p.chromium.launch(
-                    headless=True,
-                    executable_path=chromium_path,
-                    args=["--no-sandbox", "--disable-dev-shm-usage"],
-                )
-            else:
-                browser = p.chromium.launch(headless=True)
-
-            context = browser.new_context()
-            page = context.new_page()
-
-            page.route(
-                "**/*.{png,jpg,jpeg,gif,svg,webp}", lambda route: route.abort()
-            )
-
-            page.goto(url, wait_until="domcontentloaded")
-
-            try:
-                author_input = page.locator(
-                    'input[placeholder*="hiroki"], input[name*="author"]'
-                ).first
-                if not author_input.is_visible():
-                    author_input = page.locator(
-                        'input:not([placeholder*="キーワード"])'
-                    ).first
-
-                author_input.fill(author_name)
-                author_input.press("Enter")
-
-                page.wait_for_selector("p.text-slate-700", timeout=5000)
-                time.sleep(1.0)
-            except Exception:
-                time.sleep(2.0)
-
-            prev_count = 0
-            same_count_turns = 0
-
-            # ★ 件数とプログレスバーの表示領域を作成
-            progress_bar = st.progress(0)
-            status_text = st.empty()
-
-            for i in range(max_scrolls):
-                comment_elements = page.query_selector_all("p.text-slate-700")
-                current_count = len(comment_elements)
-
-                # ★ プログレスバーと「〇〇件取得済み」メッセージを更新
-                progress = int(((i + 1) / max_scrolls) * 100)
-                progress_bar.progress(progress)
-                status_text.text(
-                    f"データ収集・スクロール中... ({current_count}件取得済み)"
-                )
-
-                if current_count == 0:
-                    time.sleep(1.0)
+    for off in sorted(pages):
+        for item in pages[off]:
+            cid = item.get("id")
+            if cid is not None:
+                if cid in seen_ids:
                     continue
+                seen_ids.add(cid)
+            text = (item.get("message") or "").strip()
+            if text:
+                comments.append(text)
 
-                if current_count == prev_count:
-                    same_count_turns += 1
-                    if same_count_turns >= 3:
-                        break
-                else:
-                    same_count_turns = 0
+    comments = comments[:max_comments]
+    complete = len(comments) >= total or target >= API_MAX_WINDOW
 
-                prev_count = current_count
+    with store["lock"]:
+        store["data"][author_name] = {
+            "ts": now,
+            "comments": comments,
+            "complete": complete,
+        }
+        # 肥大化防止：古い順に間引く
+        while len(store["data"]) > CACHE_MAX_AUTHORS:
+            oldest = min(store["data"], key=lambda k: store["data"][k]["ts"])
+            del store["data"][oldest]
 
-                last_elem = comment_elements[-1]
-                last_elem.scroll_into_view_if_needed()
-                page.keyboard.press("PageDown")
-                time.sleep(scroll_delay)
-
-            final_elements = page.query_selector_all("p.text-slate-700")
-            for elem in final_elements:
-                text = elem.inner_text().strip()
-                if text and text not in comments:
-                    comments.append(text)
-
-            # ★ 処理完了後にプログレス表示をクリア
-            status_text.empty()
-            progress_bar.empty()
-            browser.close()
-    except Exception as e:
-        print(f"fetch_comments_web error: {e}")
-        return []
-    finally:
-        browser_semaphore.release()
+    if status_text is not None:
+        status_text.empty()
+    if progress_bar is not None:
+        progress_bar.empty()
 
     return comments
 
@@ -319,7 +358,7 @@ def fetch_comments_web(author_name, max_scrolls=5, scroll_delay=0.5):
 # 3. 称号生成関数（アーカイブ表記ゆれ＆抽出強化版）
 # -------------------------------------------------------------
 def generate_nickname(comments):
-    tokenizer = Tokenizer()
+    tokenizer = _get_tokenizer()
     words = []
 
     custom_keywords = [
@@ -455,10 +494,39 @@ def generate_nickname(comments):
 
     symbol_only_pattern = re.compile(r"^[\.\…\―\─\━\─\ー\～\〜\-\_]+$")
 
-    for comment in comments:
-        working_comment = symbol_pattern.sub(" ", comment)
+    # ★ 名詞抽出の改善（2026-12 改修）
+    # ・YouTubeカスタム絵文字コード（:_www: など）を先に除去（APIの生テキスト対策）
+    # ・カスタムキーワードは長い順に処理して部分一致の誤爆を防ぐ
+    # ・連続する名詞を複合名詞として結合（「星めぐり＋学園」のような分割対策）
+    # ・接尾・副詞可能は単独では数えない（「くん」「さっき」等の断片対策）
+    # ・カタカナ指示語（コレ/ココ等）をストップワードに追加
+    emoji_code_pattern = re.compile(r":_[^:\s]+:")
+    extra_stop_words = {
+        "コレ", "ソレ", "アレ", "ココ", "ソコ", "アソコ",
+        "コイツ", "ソイツ", "ドコ", "ナニ", "あと",
+    }
+    effective_stop_words = stop_words | extra_stop_words
+    solo_subcategories = {
+        "一般", "固有名詞", "サ変接続", "形容動詞語幹", "ナイ形容詞語幹",
+    }
+    part_subcategories = solo_subcategories | {"接尾", "副詞可能"}
+    keywords_sorted = sorted(custom_keywords, key=len, reverse=True)
 
-        for ck in custom_keywords:
+    def _is_valid_word(w):
+        return (
+            len(w) > 1
+            and w not in effective_stop_words
+            and not symbol_pattern.search(w)
+            and not symbol_only_pattern.match(w)
+            and not re.match(r"^[wｗWＷ]+$", w)
+        )
+
+    for comment in comments:
+        working_comment = symbol_pattern.sub(
+            " ", emoji_code_pattern.sub(" ", comment)
+        )
+
+        for ck in keywords_sorted:
             if ck in working_comment:
                 count_ck = working_comment.count(ck)
                 # 「あーかいぶ」も「アーカイブ」に統一
@@ -480,44 +548,53 @@ def generate_nickname(comments):
                     words.append(target_word)
                 working_comment = working_comment.replace(ck, " ")
 
+        # 連続する名詞トークンを貯めて複合名詞として処理する
+        noun_run = []
+
+        def _flush_noun_run():
+            if not noun_run:
+                return
+            if len(noun_run) == 1:
+                w, sub = noun_run[0]
+                if sub in solo_subcategories or sub == "*":
+                    if w in ["アーカイブ", "あーかいぶ"]:
+                        w = "アーカイブ"
+                    if _is_valid_word(w):
+                        words.append(w)
+            else:
+                merged = "".join(w for w, _ in noun_run)
+                if merged in ["アーカイブ", "あーかいぶ"]:
+                    merged = "アーカイブ"
+                if _is_valid_word(merged):
+                    words.append(merged)
+                else:
+                    for w, sub in noun_run:
+                        if sub in solo_subcategories and _is_valid_word(w):
+                            words.append(w)
+            noun_run.clear()
+
         for token in tokenizer.tokenize(working_comment):
             pos_details = token.part_of_speech.split(",")
             pos_main = pos_details[0]
             pos_sub = pos_details[1]
 
-            if pos_main == "名詞" and pos_sub != "数":
-                if (
-                    pos_sub in allowed_subcategories
-                    or pos_sub == "*"
-                    or pos_sub.startswith("一般")
-                ):
-                    word = token.base_form.strip()
-                    # 「カイブ」や分解されたアーカイブ表記も「アーカイブ」としてレスキュー
-                    if word in ["アーカイブ", "あーかいぶ"]:
-                        word = "アーカイブ"
-
-                    if (
-                        len(word) > 1
-                        and word not in stop_words
-                        and not symbol_pattern.search(word)
-                        and not symbol_only_pattern.match(word)
-                        and not re.match(r"^[wｗWＷ]+$", word)
-                    ):
-                        words.append(word)
+            if (
+                pos_main == "名詞"
+                and pos_sub != "数"
+                and (pos_sub in part_subcategories or pos_sub == "*")
+            ):
+                noun_run.append((token.base_form.strip(), pos_sub))
             elif pos_main in ["カスタム名詞", "未知語"]:
+                _flush_noun_run()
                 word = token.surface.strip()
                 if word in ["アーカイブ", "あーかいぶ"]:
                     word = "アーカイブ"
 
-                if (
-                    len(word) > 1
-                    and word not in stop_words
-                    and not symbol_pattern.search(word)
-                    and not symbol_only_pattern.match(word)
-                    and not re.match(r"^[wｗWＷ]+$", word)
-                ):
+                if _is_valid_word(word):
                     words.append(word)
-
+            else:
+                _flush_noun_run()
+        _flush_noun_run()
     word_counts = Counter(words)
     top_words = word_counts.most_common(5)
 
@@ -831,6 +908,22 @@ def create_card_image(author_name, title, top_words, theme="おまさい"):
 
 
 # -------------------------------------------------------------
+# ★ 解析結果のキャッシュ付きラッパー
+#    同じコメント集合の再解析はキャッシュから即返す。
+#    実際に計算するときだけ同時実行セマフォで混雑を制御する。
+# -------------------------------------------------------------
+@st.cache_data(ttl=3600, show_spinner=False)
+def analyze_comments_cached(comments_tuple):
+    acquired = analyze_semaphore.acquire(timeout=120)
+    if not acquired:
+        raise TimeoutError("analyze busy")
+    try:
+        return generate_nickname(list(comments_tuple))
+    finally:
+        analyze_semaphore.release()
+
+
+# -------------------------------------------------------------
 # 4. 画面上の操作UI部分
 # -------------------------------------------------------------
 input_name = st.text_input(
@@ -841,7 +934,11 @@ input_name = st.text_input(
 
 mode = st.radio(
     "解析モードを選択してください",
-    options=["⚡ 爆速モード（直近〜500件程度）", "🐢 じっくり解析モード（直近〜3000件程度）"],
+    options=[
+        "⚡ 爆速モード（直近〜500件程度）",
+        "🐢 じっくり解析モード（直近〜3000件程度）",
+        "🔍 とことん解析モード（直近〜10000件程度）",
+    ],
     index=0,
 )
 
@@ -860,26 +957,45 @@ if generate_btn:
         )
 
         if "爆速" in mode:
-            max_s = 5
-            delay = 0.5
+            max_comments = 500
+        elif "とことん" in mode:
+            max_comments = 10000
         else:
-            max_s = 30
-            delay = 0.9
+            max_comments = 3000
 
-        with st.spinner("うつログにアクセス中..."):
-            comments = fetch_comments_web(
-                target_author, max_scrolls=max_s, scroll_delay=delay
+        progress_bar = st.progress(0)
+        status_text = st.empty()
+        try:
+            with st.spinner("うつログにアクセス中..."):
+                comments = fetch_comments_api(
+                    target_author,
+                    max_comments,
+                    progress_bar=progress_bar,
+                    status_text=status_text,
+                )
+        except UtsulogFetchError:
+            progress_bar.empty()
+            status_text.empty()
+            st.error(
+                "うつログに接続できませんでした。少し時間をおいて再度お試しください。"
             )
+            comments = None
 
         if comments:
             st.session_state["comments"] = comments
             st.session_state["target_author"] = target_author
-            title, top_words = generate_nickname(comments)
-            st.session_state["title"] = title
-            st.session_state["top_words"] = top_words
-        else:
+            try:
+                with st.spinner("言葉を解析中...（混雑時は少し待ちます）"):
+                    title, top_words = analyze_comments_cached(tuple(comments))
+                st.session_state["title"] = title
+                st.session_state["top_words"] = top_words
+            except TimeoutError:
+                st.error(
+                    "現在アクセスが集中しています。少し時間をおいて再度お試しください。"
+                )
+        elif comments is not None:
             st.error(
-                "コメントが取得できませんでした。現在アクセスが集中しているか、投稿者名が間違っている可能性があります。少し時間をおいて再度お試しください。"
+                "コメントが見つかりませんでした。投稿者名が間違っている可能性があります。"
             )
     else:
         st.warning("投稿者名を入力してね！")
