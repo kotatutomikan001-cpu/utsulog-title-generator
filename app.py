@@ -606,7 +606,7 @@ def generate_nickname(comments):
     all_words = word_counts.most_common()
 
     if not top_words:
-        return "【静寂を愛する白銀の図書委員】", top_words, all_words
+        return "【静かに見守る図書室の常連さん】", top_words, all_words
 
     total_count_sum = sum([count for word, count in top_words])
     primary_word_code = sum([ord(c) for c in top_words[0][0]])
@@ -622,16 +622,16 @@ def generate_nickname(comments):
             top_tier_words[2],
         )
         special_templates = [
-            f"【{t1}を白銀に刻み{t2}と{t3}を誌面に記す編纂者】",
-            f"【{t1}を司り{t2}を解き明かし{t3}の言葉を極めし賢者】",
-            f"【{t1}の羊皮紙を紐解き{t2}と{t3}の真理を紡ぐ語り部】",
-            f"【{t1}の筆跡に{t2}を重ね{t3}の領域を統べる絶対者】",
-            f"【{t1}を胸に{t2}の詩編を詠み{t3}を愛でる雪原知識人】",
-            f"【{t1}の書庫から{t2}を取り出し{t3}の未来を描く創世主】",
-            f"【{t1}を誌面に讃え{t2}と{t3}の旋律を奏でる超越者】",
-            f"【{t1}のペンを握り{t2}の深淵と{t3}の極致へ挑む探求者】",
-            f"【{t1}を記しし原稿に{t2}と{t3}の軌跡を残す職人】",
-            f"【{t1}の書巻を広げ{t2}をしたため{t3}を語り継ぐマスター】",
+            f"【{t1}と{t2}と{t3}をこよなく愛する者】",
+            f"【{t1}・{t2}・{t3}の語り部】",
+            f"【{t1}も{t2}も{t3}も全部大好きな人】",
+            f"【{t1}と{t2}と{t3}に夢中な配信の友】",
+            f"【{t1}・{t2}・{t3}全部盛りマスター】",
+            f"【{t1}と{t2}と{t3}を語り出したら止まらない人】",
+            f"【{t1}・{t2}・{t3}に生きる常連さん】",
+            f"【{t1}と{t2}と{t3}の魅力を知り尽くした者】",
+            f"【{t1}も{t2}も{t3}も推していくスタイル】",
+            f"【{t1}・{t2}・{t3}愛好家の鑑】",
         ]
         selected_idx = hash_value % len(special_templates)
         return special_templates[selected_idx], top_words, all_words
@@ -645,55 +645,55 @@ def generate_nickname(comments):
 
     if count1 >= 40:
         templates = [
-            f"【{top1}の白銀図書館で{top2}の真理を刻みし絶対神】",
-            f"【{top1}を司る万年筆で{top2}の創世記を編む創世主】",
-            f"【{top1}の書架を紐解き{top2}の極致を記す支配者】",
-            f"【{top1}を氷晶のペンに込め{top2}の未来へ導く超越者】",
-            f"【{top1}の深淵を統べし者にして{top2}を詩う絶対者】",
-            f"【{top1}の羊皮紙を刻み{top2}の大体系を創出せし神】",
-            f"【{top1}を筆先から放ち{top2}の世界を創造せし創世主】",
-            f"【{top1}の大百科を著し{top2}の真理を掲げる支配者】",
-            f"【{top1}のインクで歴史を染め{top2}の運命を執筆せし絶対神】",
-            f"【{top1}の全書庫を制し{top2}の真髄に到達せし超越者】",
+            f"【{top1}と言えばこの人、{top2}の達人】",
+            f"【{top1}を極めた{top2}マスター】",
+            f"【{top1}愛が止まらない{top2}の語り部】",
+            f"【誰もが認める{top1}のプロフェッショナル】",
+            f"【{top1}のことなら何でも知ってる{top2}博士】",
+            f"【{top1}が生活の一部になった{top2}マスター】",
+            f"【{top1}を語らせたら右に出る者なし、{top2}の第一人者】",
+            f"【{top1}大好きが溢れている{top2}の伝道師】",
+            f"【{top1}と{top2}の二刀流マスター】",
+            f"【{top1}への愛と知識が誰にも負けない{top2}の達人】",
         ]
     elif count1 >= 25:
         templates = [
-            f"【{top1}を白銀に刻み{top2}の物語をしたためる覇王】",
-            f"【{top1}の空に想いを馳せ{top2}の章を詠む英雄】",
-            f"【{top1}の書庫に深く潜り{top2}の真理を極めし執筆者】",
-            f"【{top1}の書巻を広げ{top2}の領域を統べる主】",
-            f"【{top1}を凍てつく筆気に込め{top2}を描く者】",
-            f"【{top1}の図書室で静かに{top2}の解を導く英雄】",
-            f"【{top1}を原稿用紙に走らせ{top2}を解き明かす覇王】",
-            f"【{top1}を万年筆に宿し{top2}の歴史を紡ぐ主】",
-            f"【{top1}に栞を挟み{top2}の魅力を熱く語る探求者】",
-            f"【{top1}の美しい筆致で{top2}の誌面を彩る覇王】",
+            f"【{top1}が好きすぎる{top2}ファン】",
+            f"【{top1}の魅力を語り続ける{top2}好き】",
+            f"【{top1}に詳しい{top2}通】",
+            f"【{top1}を語るのが楽しくて仕方ない{top2}愛好家】",
+            f"【{top1}マスターまであと一歩の{top2}ファン】",
+            f"【{top1}と{top2}をこよなく愛する常連さん】",
+            f"【{top1}の話になると目が輝く{top2}好き】",
+            f"【{top1}愛好家代表、{top2}の語り手】",
+            f"【{top1}にどっぷりハマった{top2}ファン】",
+            f"【{top1}と{top2}で毎日が充実の達人候補】",
         ]
     elif count1 >= 10:
         templates = [
-            f"【{top1}のインクを紡ぎ{top2}の軌跡を記す探求者】",
-            f"【{top1}のノートを開き{top2}の世界を拓くマスター】",
-            f"【{top1}を愛する文豪として{top2}の物語を綴る伝道者】",
-            f"【{top1}の氷晶を抱き{top2}の物語をしたためる職人】",
-            f"【{top1}の原稿用紙に{top2}の想いを走らせるマスター】",
-            f"【{top1}の書簡をしたため{top2}への愛を語る編纂者】",
-            f"【{top1}を冴えた筆先で捉え{top2}の詩をしたためる探求者】",
-            f"【{top1}の静寂の中で{top2}の旋律を紡ぐ職人】",
-            f"【{top1}の書架から紐解き{top2}を語り継ぐ伝道者】",
-            f"【{top1}をインク瓶から掬い{top2}の言葉へ昇華させるマスター】",
+            f"【{top1}好きの{top2}愛好家】",
+            f"【{top1}と{top2}を応援する常連さん】",
+            f"【{top1}にハマり中の{top2}ファン】",
+            f"【{top1}の魅力に気づき始めた{top2}好き】",
+            f"【{top1}と{top2}をゆるく推す愛好家】",
+            f"【{top1}ファンとして成長中の{top2}好き】",
+            f"【{top1}の話が増えてきた{top2}の常連さん】",
+            f"【{top1}に興味津々な{top2}ファン】",
+            f"【{top1}と{top2}のある毎日を楽しむ人】",
+            f"【{top1}好きがじわじわ育っている愛好家】",
         ]
     else:
         templates = [
-            f"【{top1}のキャンバスに{top2}の記憶を書き留める新星】",
-            f"【{top1}を雪の羽ペンに載せ{top2}を優しく綴る者】",
-            f"【{top1}のぬくもりを胸に{top2}を誌面に描く者】",
-            f"【{top1}の風に乗り{top2}の書簡を届ける案内人】",
-            f"【{top1}の傍らにペンを置き{top2}を愛でる案内人】",
-            f"【{top1}のメモ帳を開き{top2}を小さくしたためる新星】",
-            f"【{top1}をノートの片隅に記し{top2}を描く者】",
-            f"【{top1}の書架の前で静かに{top2}を語る愛好家】",
-            f"【{top1}の便せんを広げ{top2}の手紙をしたためる者】",
-            f"【{top1}を氷の結晶のペンで{top2}の横にそっと記す新星】",
+            f"【{top1}と出会ったばかりの{top2}初心者】",
+            f"【これから{top1}にハマる{top2}の新参】",
+            f"【{top1}の世界を覗き始めた旅人】",
+            f"【{top1}と{top2}に興味を持ち始めた新人】",
+            f"【{top1}ファンへの第一歩を踏み出した{top2}初心者】",
+            f"【{top1}の入口に立ったばかりの{top2}好き見習い】",
+            f"【これからが楽しみな{top1}と{top2}の新米ファン】",
+            f"【{top1}の扉をそっと開けた{top2}の旅人】",
+            f"【{top1}と出会って世界が広がり始めた新人】",
+            f"【{top1}・{top2}デビューしたてのフレッシュファン】",
         ]
 
     selected_idx = hash_value % len(templates)
@@ -919,8 +919,10 @@ def create_card_image(author_name, title, top_words, theme="おまさい"):
 #    同じコメント集合の再解析はキャッシュから即返す。
 #    実際に計算するときだけ同時実行セマフォで混雑を制御する。
 # -------------------------------------------------------------
+# ※ generate_nicknameの戻り値の形を変えたら、この関数名の末尾の番号も上げること。
+#   （旧バージョンのキャッシュが残っていると、古い形の結果が返ってエラーになるため）
 @st.cache_data(ttl=3600, show_spinner=False)
-def analyze_comments_cached(comments_tuple):
+def analyze_comments_cached_v2(comments_tuple):
     acquired = analyze_semaphore.acquire(timeout=120)
     if not acquired:
         raise TimeoutError("analyze busy")
@@ -993,7 +995,7 @@ if generate_btn:
             st.session_state["target_author"] = target_author
             try:
                 with st.spinner("言葉を解析中...（混雑時は少し待ちます）"):
-                    title, top_words, all_words = analyze_comments_cached(
+                    title, top_words, all_words = analyze_comments_cached_v2(
                         tuple(comments)
                     )
                 st.session_state["title"] = title
