@@ -113,10 +113,10 @@ def set_bg_image():
     .new-badge {{
         position: absolute;
         top: -24px;
-        right: -12px;
+        left: -12px;
         width: 88px;
         height: 88px;
-        transform: rotate(14deg);
+        transform: rotate(-14deg);
         filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.35));
         z-index: 5;
         pointer-events: none;
@@ -142,7 +142,7 @@ def set_bg_image():
             width: 68px;
             height: 68px;
             top: -18px;
-            right: -6px;
+            left: -6px;
         }}
         .new-badge span {{
             font-size: 1.6rem;
