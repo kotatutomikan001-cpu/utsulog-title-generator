@@ -865,7 +865,9 @@ def draw_text_with_outline(
 # -------------------------------------------------------------
 # ★ テーマ別名刺画像生成関数（「言葉ランキング」表記変更版）
 # -------------------------------------------------------------
-def create_card_image(author_name, title, top_words, theme="おまさい"):
+def create_card_image(
+    author_name, title, top_words, theme="おまさい", hall_of_fame=None
+):
     width, height = 1000, 560
 
     specific_bg_file = None
@@ -1031,6 +1033,39 @@ def create_card_image(author_name, title, top_words, theme="おまさい"):
             outline_range=outline_r,
         )
         y_pos += 42
+
+    # 5.5 殿堂入り（右側に金色の枠で表示）
+    if hall_of_fame:
+        box_x0, box_y0, box_x1 = 600, 258, width - 50
+        box_y1 = box_y0 + 58 + 40 * len(hall_of_fame) + 12
+        draw.rounded_rectangle(
+            [box_x0, box_y0, box_x1, box_y1],
+            radius=14,
+            fill=(255, 248, 214, 235),
+            outline=(217, 164, 32, 255),
+            width=2,
+        )
+        draw_text_with_outline(
+            draw,
+            (box_x0 + 24, box_y0 + 13),
+            "★ 殿堂入り",
+            font_rank_head,
+            (161, 98, 7),
+            outline_color=outline_c,
+            outline_range=outline_r,
+        )
+        iy = box_y0 + 58
+        for word, count in hall_of_fame:
+            draw_text_with_outline(
+                draw,
+                (box_x0 + 24, iy),
+                f"{word}（{count}回）",
+                font_rank_item,
+                text_dark,
+                outline_color=outline_c,
+                outline_range=outline_r,
+            )
+            iy += 40
 
     # 6. フッター
     draw_text_with_outline(
@@ -1229,7 +1264,11 @@ if "title" in st.session_state:
     )
 
     img_bytes = create_card_image(
-        target_author, title, top_words, theme=selected_theme
+        target_author,
+        title,
+        top_words,
+        theme=selected_theme,
+        hall_of_fame=st.session_state.get("hall_of_fame", []),
     )
 
     st.image(
